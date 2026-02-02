@@ -23,8 +23,10 @@ CHUNK_SIZE = 800
 CHUNK_OVERLAP = 150
 
 # ========= LLM =========
-USE_SMALL_MODEL = True   # ⭐ change this only
-SMALL_MODEL_NAME = "microsoft/phi-2"
+USE_SMALL_MODEL = False
+FORCE_CPU = True   #  for testing 7B on CPU only
+
+SMALL_MODEL_NAME = "microsoft/phi-2" #dev only
 #LLM_MODEL_NAME = "TinyLlama/TinyLlama-1.1B-Chat-v1.0"
 #LLM_MODEL_PATH = "Sumanth4/Llama-2-7b-Medical-QA-LoRA"
 # ========= LLM =========

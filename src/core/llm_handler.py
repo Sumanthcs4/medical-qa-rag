@@ -11,7 +11,8 @@ from langchain_community.llms import HuggingFacePipeline
 from src.config.settings import (
     USE_SMALL_MODEL,
     SMALL_MODEL_NAME,
-    FINE_TUNED_MODEL_DIR
+    FINE_TUNED_MODEL_DIR,
+    FORCE_CPU      # ⭐ NEW
 )
 
 _llm_instance = None
@@ -19,11 +20,14 @@ _llm_instance = None
 
 def get_llm():
     """
-    DEV  -> TinyLlama (fast)
-    PROD -> Llama2 7B + LoRA (8bit + offload)
+    Modes:
 
-    Controlled ONLY by USE_SMALL_MODEL.
-    No settings changes required.
+    USE_SMALL_MODEL=True   → tiny model
+    FORCE_CPU=True        → 7B CPU
+    GPU available         → 7B quantized
+    fallback              → CPU
+
+    Zero code changes needed for deployment.
     """
 
     global _llm_instance
@@ -31,11 +35,13 @@ def get_llm():
     if _llm_instance:
         return _llm_instance
 
+    HAS_GPU = torch.cuda.is_available()
+
     # =================================================
-    # 🚀 DEV MODE (Tiny model)
+    # 🚀 DEV MODE
     # =================================================
     if USE_SMALL_MODEL:
-        print("🚀 DEV MODE → Loading TinyLlama")
+        print("🚀 DEV MODE → Small model")
 
         tokenizer = AutoTokenizer.from_pretrained(SMALL_MODEL_NAME)
 
@@ -45,10 +51,28 @@ def get_llm():
         )
 
     # =================================================
-    # 🔥 PROD MODE (7B + your LoRA adapter)
+    # 🖥️ FORCE CPU (manual override)
     # =================================================
-    else:
-        print("🔥 PROD MODE → Loading Llama2 7B (8bit + offload)")
+    elif FORCE_CPU:
+        print("🖥️ FORCE CPU → 7B fp16")
+
+        tokenizer = AutoTokenizer.from_pretrained(FINE_TUNED_MODEL_DIR)
+
+        base_model = AutoModelForCausalLM.from_pretrained(
+            "meta-llama/Llama-2-7b-hf",
+            device_map="cpu",
+            torch_dtype=torch.float16,
+            low_cpu_mem_usage=True
+        )
+        base_model.resize_token_embeddings(len(tokenizer))
+
+        model = PeftModel.from_pretrained(base_model, FINE_TUNED_MODEL_DIR)
+
+    # =================================================
+    # 🔥 GPU MODE (quantized)
+    # =================================================
+    elif HAS_GPU:
+        print("🔥 GPU MODE → quantized 7B")
 
         tokenizer = AutoTokenizer.from_pretrained(FINE_TUNED_MODEL_DIR)
 
@@ -57,30 +81,43 @@ def get_llm():
             llm_int8_enable_fp32_cpu_offload=True
         )
 
-        # ✅ hardcoded base model here (no settings dependency)
         base_model = AutoModelForCausalLM.from_pretrained(
             "meta-llama/Llama-2-7b-hf",
             quantization_config=bnb_config,
-            device_map="auto",
-            max_memory={0: "3.2GB", "cpu": "16GB"}
+            device_map="auto"
         )
-
         base_model.resize_token_embeddings(len(tokenizer))
 
-        model = PeftModel.from_pretrained(
-            base_model,
-            FINE_TUNED_MODEL_DIR
-        )
+        model = PeftModel.from_pretrained(base_model, FINE_TUNED_MODEL_DIR)
 
     # =================================================
-    # shared pipeline
+    # fallback safety
+    # =================================================
+    else:
+        print("🖥️ Fallback CPU → 7B fp16")
+
+        tokenizer = AutoTokenizer.from_pretrained(FINE_TUNED_MODEL_DIR)
+
+        base_model = AutoModelForCausalLM.from_pretrained(
+            "meta-llama/Llama-2-7b-hf",
+            device_map="cpu",
+            torch_dtype=torch.float16
+        )
+        base_model.resize_token_embeddings(len(tokenizer))
+
+        model = PeftModel.from_pretrained(base_model, FINE_TUNED_MODEL_DIR)
+
+    # =================================================
+    # ⚡ FAST PIPELINE
     # =================================================
     pipe = pipeline(
         "text-generation",
         model=model,
         tokenizer=tokenizer,
-        max_new_tokens=40,
+        max_new_tokens=25,           # ⭐ faster for CPU
         do_sample=False,
+        use_cache=True,
+        return_full_text=False,
         eos_token_id=tokenizer.eos_token_id,
         pad_token_id=tokenizer.eos_token_id
     )

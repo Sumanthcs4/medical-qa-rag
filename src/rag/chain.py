@@ -98,3 +98,47 @@ class RAGChain:
             "confidence": eval_result["confidence"],
             "sources": eval_result["sources"]
         }
+    # ------------------------------------------------
+    # streaming version 
+    # ------------------------------------------------
+    def stream(self, question: str):
+        docs = self.retriever.retrieve(question)
+        docs = self.chunker.process(docs)
+
+        if self.reranker:
+            docs = self.reranker.rerank(question, docs)
+
+        context = self._format_docs(docs)
+
+        history = ""
+        if self.memory:
+            history = self.memory.get_history()
+
+        prompt = QA_PROMPT.format(
+            context=context,
+            question=question,
+            history=history
+        )
+
+        answer_parts = []
+        started = False
+
+        for chunk in self.llm.stream(prompt):
+            token = chunk.content if hasattr(chunk, "content") else str(chunk)
+
+            answer_parts.append(token)
+            text = "".join(answer_parts)
+
+            if not started:
+                if "Answer:" in text:
+                    started = True
+                    yield text.split("Answer:")[-1]
+            else:
+                yield token
+
+        final_answer = "".join(answer_parts).split("Answer:")[-1].strip()
+
+        eval_result = self.evaluator.evaluate(final_answer, docs)
+
+        if self.memory:
+            self.memory.add(question, final_answer)

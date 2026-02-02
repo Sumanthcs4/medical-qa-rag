@@ -16,3 +16,5 @@ numpy
 pandas
 tqdm
 rank-bm25
+redis
+prometheus-client
