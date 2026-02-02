@@ -9,6 +9,7 @@
     requirements.txt
     streamlit_app.py
     structure.py
+    test.py
     artifacts/
         test.json
         train.json
@@ -22,13 +23,42 @@
             tokenizer.json
             tokenizer.model
             tokenizer_config.json
+        vector_store/
+            chunks.pkl
+            faiss_index.idx
     assets/
         app_screenshot.png
     data/
         raw/
             fine_tune_source/
             rag_source/
-                
+                41572_2022_Article_370.pdf
+                Association-of-lung-function-measurements-and-visc.pdf
+                Asthma-control-in-patients-on-fixed-dose-combinati.pdf
+                Can-we-identify-patients-with-different-illness-sc.pdf
+                Changes-in-oscillatory-impedance-and-nitrogen-wash.pdf
+                Comparison-of-clinical-characteristics-between-pat.pdf
+                Contrasting-breathing-retraining-and-helium–oxygen.pdf
+                Cough-suppression-disorders-spectrum_2014_yrmed.pdf
+                Cough-syncope_2013_yrmed.pdf
+                Developing-an-item-bank-and-short-forms-that-asses.pdf
+                Disease-associations-in-alpha-1-antitrypsin-defici.pdf
+                Editorial-Board_yrmed.pdf
+                Effect-of-indacaterol-on-arterial-blood-gases-in-p.pdf
+                Health-status-measurement-in-patients-with-severe-.pdf
+                HIRA-TAN--A-real-time-PCR-based-system-for-the-rap.pdf
+                Home-spirometry-as-early-detector-of-azithromycin-.pdf
+                Impact-of-patients'-satisfaction-with-their-inhale.pdf
+                Level-of-asthma-control-and-health-care-utilizatio.pdf
+                main.pdf
+                Mortality-in-non-cystic-fibrosis-bronchiectasis--A.pdf
+                Nocturnal-noninvasive-positive-pressure-ventilatio.pdf
+                Outcomes-in-idiopathic-pulmonary-fibrosis--A-meta-.pdf
+                Pooled-subpopulation-analyses-of-the-effects-of-ro.pdf
+                pubmed fever1.pdf
+                Systematic-review-of-non-invasive-positive-pressur.pdf
+                Telepulmonology--Effect-on-quality-and-efficiency-.pdf
+                The Scientific World Journal - 2010 - Bartfai - Fever.pdf
     frontend/
     logs/
         app.log
@@ -38,17 +68,18 @@
     src/
         __init__.py
         api/
+            __init__.py
         cache/
             query_cache.py
             redis_client.py
+            __init__.py
         config/
             logging.py
             settings.py
+            __init__.py
         core/
-            document_processor.py
-            embedding_engine.py
+            embeddings.py
             llm_handler.py
-            rag_system.py
             vector_database.py
             __init__.py
         exceptions/
@@ -60,11 +91,14 @@
             fetch.py
             process.py
             run_pipeline.py
+            __init__.py
         models/
             request.py
             response.py
+            __init__.py
         monitoring/
             metrics.py
+            __init__.py
         pipeline/
             inference_pipeline.py
             preprocessing_pipeline.py
@@ -73,15 +107,16 @@
         rag/
             chain.py
             chunker.py
-            embeddings.py
             evaluator.py
             loader.py
             memory.py
             prompts.py
             reranker.py
             retriever.py
+            __init__.py
         services/
             query_service.py
+            __init__.py
         utils/
             logger.py
             text_cleaner.py

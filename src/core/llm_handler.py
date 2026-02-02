@@ -1,38 +1,90 @@
-# In src/core/llm_handler.py
-import sys, os
-from transformers import AutoModelForCausalLM, AutoTokenizer
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../")))
-from config import LLM_MODEL_NAME
-from src.utils.logger import setup_logger
+import torch
+from transformers import (
+    AutoTokenizer,
+    AutoModelForCausalLM,
+    pipeline,
+    BitsAndBytesConfig
+)
+from peft import PeftModel
+from langchain_community.llms import HuggingFacePipeline
 
-logger = setup_logger()
+from src.config.settings import (
+    USE_SMALL_MODEL,
+    SMALL_MODEL_NAME,
+    FINE_TUNED_MODEL_DIR
+)
 
-class LlmHandler:
-    def __init__(self):
-        logger.info(f"Loading model: {LLM_MODEL_NAME}...")
-        self.model = AutoModelForCausalLM.from_pretrained(
-            LLM_MODEL_NAME,
+_llm_instance = None
+
+
+def get_llm():
+    """
+    DEV  -> TinyLlama (fast)
+    PROD -> Llama2 7B + LoRA (8bit + offload)
+
+    Controlled ONLY by USE_SMALL_MODEL.
+    No settings changes required.
+    """
+
+    global _llm_instance
+
+    if _llm_instance:
+        return _llm_instance
+
+    # =================================================
+    # 🚀 DEV MODE (Tiny model)
+    # =================================================
+    if USE_SMALL_MODEL:
+        print("🚀 DEV MODE → Loading TinyLlama")
+
+        tokenizer = AutoTokenizer.from_pretrained(SMALL_MODEL_NAME)
+
+        model = AutoModelForCausalLM.from_pretrained(
+            SMALL_MODEL_NAME,
             device_map="auto"
         )
-        self.tokenizer = AutoTokenizer.from_pretrained(LLM_MODEL_NAME)
-        logger.info("LLM Handler initialized successfully.")
 
-    def generate_response(self, query, retrieved_chunks):
-        context = "\n---\n".join(retrieved_chunks)
-        prompt = f"""<|system|>
-        You are a helpful medical assistant. Answer the user's question based only on the provided context. If the answer is not in the context, say you don't know.</s>
-        <|user|>
-        Context:
-        {context}
+    # =================================================
+    # 🔥 PROD MODE (7B + your LoRA adapter)
+    # =================================================
+    else:
+        print("🔥 PROD MODE → Loading Llama2 7B (8bit + offload)")
 
-        Question:
-        {query}</s>
-        <|assistant|>
-        """
-        inputs = self.tokenizer(prompt, return_tensors="pt").to(self.model.device)
-        outputs = self.model.generate(**inputs, max_new_tokens=200)
-        response = self.tokenizer.decode(outputs[0], skip_special_tokens=True)
-        
-        # Clean the response to get only the assistant's part
-        assistant_response = response.split("<|assistant|>")[-1].strip()
-        return assistant_response
+        tokenizer = AutoTokenizer.from_pretrained(FINE_TUNED_MODEL_DIR)
+
+        bnb_config = BitsAndBytesConfig(
+            load_in_8bit=True,
+            llm_int8_enable_fp32_cpu_offload=True
+        )
+
+        # ✅ hardcoded base model here (no settings dependency)
+        base_model = AutoModelForCausalLM.from_pretrained(
+            "meta-llama/Llama-2-7b-hf",
+            quantization_config=bnb_config,
+            device_map="auto",
+            max_memory={0: "3.2GB", "cpu": "16GB"}
+        )
+
+        base_model.resize_token_embeddings(len(tokenizer))
+
+        model = PeftModel.from_pretrained(
+            base_model,
+            FINE_TUNED_MODEL_DIR
+        )
+
+    # =================================================
+    # shared pipeline
+    # =================================================
+    pipe = pipeline(
+        "text-generation",
+        model=model,
+        tokenizer=tokenizer,
+        max_new_tokens=40,
+        do_sample=False,
+        eos_token_id=tokenizer.eos_token_id,
+        pad_token_id=tokenizer.eos_token_id
+    )
+
+    _llm_instance = HuggingFacePipeline(pipeline=pipe)
+
+    return _llm_instance
