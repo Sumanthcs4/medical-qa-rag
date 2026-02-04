@@ -4,7 +4,6 @@ from src.rag.memory import ConversationMemory
 from src.rag.reranker import CrossEncoderReranker
 from src.rag.retriever import HybridRetriever
 from src.utils.logger import setup_logger
-logger = setup_logger()
 from src.cache.query_cache import QueryCache
 
 # metrics
@@ -14,6 +13,8 @@ from src.monitoring.metrics import (
     STREAM_REQUEST_COUNT,
     Timer
 )
+
+logger = setup_logger()
 
 
 class QueryService:
@@ -33,6 +34,7 @@ class QueryService:
     """
 
     def __init__(self):
+        logger.info("🔄 Initializing QueryService (loading FAISS + models)...")
 
         # ---------------------------
         # Load vector store ONCE
@@ -52,21 +54,16 @@ class QueryService:
 
         self.cache = QueryCache()
 
+        logger.info("✅ QueryService ready")
+
     # =================================================
     # NORMAL ASK (CACHED + METRICS)
     # =================================================
     def ask(self, question: str):
-        """
-        Flow:
-            metrics++
-            → check cache
-            → if hit → return fast
-            → else run RAG → cache → return
-        """
         logger.info(f"Incoming query: {question}")
         REQUEST_COUNT.inc()
 
-        with Timer():  # measure latency automatically
+        with Timer():
 
             cached = self.cache.get(question)
 
@@ -87,12 +84,6 @@ class QueryService:
     # STREAMING (NO CACHE + METRICS)
     # =================================================
     def stream(self, question: str):
-        """
-        Streaming:
-            - no cache
-            - live tokens
-            - tracked separately
-        """
         logger.info(f"Streaming query: {question}")
         STREAM_REQUEST_COUNT.inc()
 
@@ -100,6 +91,27 @@ class QueryService:
 
 
 # =====================================================
-# SINGLE GLOBAL INSTANCE (important for performance)
+# GLOBAL INSTANCE (lazy init)
 # =====================================================
-query_service = QueryService()
+query_service: QueryService | None = None
+
+
+def init_query_service():
+    """
+    Called once during FastAPI startup.
+    Loads all heavy models AFTER server starts.
+    """
+    global query_service
+
+    if query_service is None:
+        query_service = QueryService()
+
+
+def get_query_service() -> QueryService:
+    """
+    Safe accessor used by routes.
+    """
+    if query_service is None:
+        raise RuntimeError("QueryService not initialized yet")
+
+    return query_service

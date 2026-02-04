@@ -1,20 +1,20 @@
 from fastapi import FastAPI
+from prometheus_fastapi_instrumentator import Instrumentator
+
 from src.api.routes import router
-from prometheus_client import generate_latest, CONTENT_TYPE_LATEST
-from fastapi.responses import Response
+from src.services.query_service import init_query_service
 
 app = FastAPI(title="Medical RAG API")
+
+
+# ✅ load heavy models AFTER server starts
+@app.on_event("startup")
+def startup():
+    init_query_service()
+
 
 app.include_router(router)
 
 
-# ==============================
-# Prometheus endpoint
-# ==============================
-@app.get("/metrics")
-def metrics():
-    return Response(
-        generate_latest(),
-        media_type=CONTENT_TYPE_LATEST
-    )
-    
+# ✅ Auto metrics (creates /metrics automatically)
+Instrumentator().instrument(app).expose(app)

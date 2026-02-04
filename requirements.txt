@@ -18,3 +18,7 @@ tqdm
 rank-bm25
 redis
 prometheus-client
+peft
+bitsandbytes
+prometheus-fastapi-instrumentator
+
